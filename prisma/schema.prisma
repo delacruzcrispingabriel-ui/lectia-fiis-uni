@@ -1,0 +1,185 @@
+// Prisma schema for LectIA
+// Prepared for PostgreSQL database integration
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum TextType {
+  NARRATIVO
+  EXPOSITIVO
+  ARGUMENTATIVO
+  DESCRIPTIVO
+  INSTRUCTIVO
+  CIENTIFICO_ACADEMICO
+}
+
+enum LearningMode {
+  PROGRESIVO
+  DIRECTO
+}
+
+enum ChunkingStrategy {
+  CAPITULOS
+  PAGINAS
+  SECCIONES
+  PALABRAS
+  AUTOMATICO
+}
+
+enum PlanStepStatus {
+  PENDIENTE
+  EN_PROGRESO
+  COMPLETADO
+}
+
+enum QuestionLevel {
+  LITERAL
+  INFERENCIAL
+  CRITICO
+}
+
+model User {
+  id        String     @id @default(cuid())
+  email     String     @unique
+  name      String
+  grade     String?    // e.g. "2° de Secundaria"
+  avatarUrl String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  documents Document[]
+  sessions  StudySession[]
+}
+
+model Document {
+  id                 String           @id @default(cuid())
+  userId             String
+  user               User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title              String
+  rawContent         String           @db.Text
+  originalFileName   String?
+  fileType           String?          // pdf, docx, txt, img, manual
+  
+  // Analysis results
+  detectedType       TextType
+  userConfirmedType  TextType
+  typeConfidence     Float            // e.g. 0.92
+  typeReasoning      String           @db.Text
+  mainTopics         String[]
+  detectedStructure  String[]
+  wordCount          Int
+  estimatedReadMin   Int
+  
+  // Learning configuration
+  learningMode       LearningMode     @default(PROGRESIVO)
+  chunkingStrategy   ChunkingStrategy @default(AUTOMATICO)
+  selectedMethods    String[]
+  
+  // Study progress
+  progressPercentage Int              @default(0)
+  isCompleted        Boolean          @default(false)
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+
+  sections           Section[]
+  studyPlans         StudyPlan[]
+  chatMessages       ChatMessage[]
+  evaluations        Evaluation[]
+}
+
+model Section {
+  id          String         @id @default(cuid())
+  documentId  String
+  document    Document       @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  order       Int
+  title       String
+  content     String         @db.Text
+  summary     String?        @db.Text
+  mainIdeas   String[]
+  keyConcepts String[]
+  status      PlanStepStatus @default(PENDIENTE)
+  createdAt   DateTime       @default(now())
+  
+  questions   Question[]
+}
+
+model StudyPlan {
+  id                 String         @id @default(cuid())
+  documentId         String
+  document           Document       @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  title              String
+  progressPercentage Int            @default(0)
+  currentStepIndex   Int            @default(0)
+  status             PlanStepStatus @default(EN_PROGRESO)
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
+
+  steps              PlanStep[]
+}
+
+model PlanStep {
+  id          String         @id @default(cuid())
+  studyPlanId String
+  studyPlan   StudyPlan      @relation(fields: [studyPlanId], references: [id], onDelete: Cascade)
+  order       Int
+  title       String
+  type        String         // "ANALISIS", "SECCION_LECTURA", "IDEAS_PRINCIPALES", "PREGUNTAS", "EVALUACION"
+  description String
+  status      PlanStepStatus @default(PENDIENTE)
+}
+
+model ChatMessage {
+  id         String   @id @default(cuid())
+  documentId String
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  role       String   // "user" | "assistant" | "system"
+  content    String   @db.Text
+  isSocratic Boolean  @default(true)
+  metadata   Json?
+  createdAt  DateTime @default(now())
+}
+
+model Question {
+  id           String        @id @default(cuid())
+  sectionId    String
+  section      Section       @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  level        QuestionLevel
+  prompt       String        @db.Text
+  options      String[]
+  correctIndex Int?
+  sampleAnswer String?       @db.Text
+  hint         String?       @db.Text
+  explanation  String        @db.Text
+  
+  evaluations  Evaluation[]
+}
+
+model Evaluation {
+  id            String   @id @default(cuid())
+  documentId    String
+  document      Document @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  questionId    String
+  question      Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  userAnswer    String   @db.Text
+  isCorrect     Boolean
+  score         Float    // 0.0 to 1.0
+  feedback      String   @db.Text
+  aiExplanation String   @db.Text
+  recommendation String? @db.Text
+  createdAt     DateTime @default(now())
+}
+
+model StudySession {
+  id         String    @id @default(cuid())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  documentId String
+  startTime  DateTime  @default(now())
+  endTime    DateTime?
+  durationMinutes Int  @default(0)
+}
