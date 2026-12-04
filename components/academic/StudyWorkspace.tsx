@@ -1,5 +1,6 @@
 "use client";
 import Link from "next/link";
+import ReactMarkdown from "react-markdown";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
@@ -232,7 +233,11 @@ function Chat({
               {message.role === "assistant" && (
                 <span className="message-label">LECTIA</span>
               )}
-              {message.content}
+              {message.role === "assistant" ? (
+                <div className="message-markdown">
+                  <ReactMarkdown skipHtml>{message.content}</ReactMarkdown>
+                </div>
+              ) : message.content}
             </div>
           ))
         )}
